@@ -1,0 +1,61 @@
+# bruteforce_first4_safe.py
+from pathlib import Path
+import pikepdf
+import sys
+
+pdf_path = Path(r"C:\Users\Rafae\Downloads\1765550.PDF")
+
+if not pdf_path.exists():
+    print("Arquivo não encontrado:", pdf_path)
+    sys.exit(1)
+
+def is_password_error(exc: Exception) -> bool:
+    """Detecta, de forma genérica, se a exceção indica 'senha inválida'."""
+    # checa nome da classe
+    name = type(exc).__name__.lower()
+    if "password" in name or "passwd" in name:
+        return True
+    # checa mensagem
+    msg = str(exc).lower()
+    if "password" in msg or "invalid password" in msg or "password error" in msg:
+        return True
+    return False
+
+def try_combinations(pdf_path):
+    total = 0
+    for first in range(0, 4):  # 0,1,2,3
+        for d2 in range(0, 10):
+            for d3 in range(0, 10):
+                for d4 in range(0, 10):
+                    pwd = f"{first}{d2}{d3}{d4}"
+                    total += 1
+                    if total % 200 == 0:
+                        print(f"[progresso] tentadas: {total} - última: {pwd}")
+
+                    try:
+                        # tenta abrir o PDF com a senha atual
+                        with pikepdf.Pdf.open(str(pdf_path), password=pwd) as pdf:
+                            out = pdf_path.with_name(pdf_path.stem + f"_decrypted_{pwd}.pdf")
+                            pdf.save(str(out))
+                            print(">>> Senha encontrada:", pwd)
+                            print(">>> Arquivo salvo em:", out)
+                            return True
+                    except Exception as e:
+                        # Se for especificamente erro de senha, continuar o loop silenciosamente
+                        if is_password_error(e):
+                            # senha inválida — continuar tentando
+                            continue
+                        # Se for outro erro (IO, encriptação por certificado, formato), loga e continua
+                        print(f"[aviso] Erro ao tentar '{pwd}': {e.__class__.__name__}: {e}")
+                        # se o erro for crítico (ex.: PDF protegido por certificado), considere parar
+                        # mas por segurança, continuamos (você verá as mensagens)
+                        continue
+
+    print("Nenhuma combinação funcionou (tentadas:", total, ")")
+    return False
+
+if __name__ == "__main__":
+    print("Iniciando brute-force parcial: combinações 0000..3999 (primeiro dígito 0..3)")
+    ok = try_combinations(pdf_path)
+    if not ok:
+        print("Tente outras estratégias: variações com pontuação do CNPJ ou verifique se o PDF usa criptografia por certificado.")
